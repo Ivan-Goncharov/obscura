@@ -18,6 +18,7 @@ import { processAllPhotosWithCache } from './image-cache.js';
 import { formatExifWarnings } from './exif.js';
 import { loadTheme, copyThemeAssets } from './theme.js';
 import { copyPhotoSwipeAssets } from './photoswipe.js';
+import { publishOriginals } from './originals.js';
 import { createRenderingEngine, renderAll } from './rendering.js';
 import type { BuildContext, Gallery, Photo } from './types.js';
 
@@ -68,7 +69,7 @@ export async function build(
     await rm(resolve(projectDir, '.cache'), { recursive: true, force: true });
     await mkdir(distDir, { recursive: true });
   } else {
-    // Incremental: preserve dist/assets/images/ for cache hits
+    // Incremental: preserve cached photo variants.
     const imagesDir = resolve(distDir, 'assets', 'images');
     try {
       const entries = await readdir(distDir);
@@ -76,11 +77,15 @@ export async function build(
         if (entry === 'assets') continue;
         await rm(resolve(distDir, entry), { recursive: true, force: true });
       }
-      // Clean non-image assets (theme, vendor) but keep images/
+      // Clean non-image assets (theme, vendor) but keep cached variants.
       const assetsDir = resolve(distDir, 'assets');
       const assetEntries = await readdir(assetsDir);
       for (const entry of assetEntries) {
-        if (entry === 'images') continue;
+        if (
+          entry === 'images' ||
+          (entry === 'lightbox' && siteConfig.images.lightbox_variants)
+        )
+          continue;
         await rm(resolve(assetsDir, entry), { recursive: true, force: true });
       }
     } catch {
@@ -176,11 +181,26 @@ export async function build(
         if (result) {
           return {
             ...photo,
-            variants: result.variants,
-            thumbnailPath: result.thumbnailPath,
+            ...result,
           };
         }
         return photo;
+      }),
+    }),
+  );
+
+  // -- 11b. Publish originals and attach their public descriptors --
+  const originals = await publishOriginals(
+    galleriesWithImages.flatMap((gallery) => gallery.photos),
+    distDir,
+    siteConfig.images.publish_originals,
+  );
+  const galleriesWithOriginals: Gallery[] = galleriesWithImages.map(
+    (gallery) => ({
+      ...gallery,
+      photos: gallery.photos.map((photo): Photo => {
+        const original = originals.get(photo.slug);
+        return original ? { ...photo, original } : photo;
       }),
     }),
   );
@@ -215,14 +235,14 @@ export async function build(
   engine.env.addGlobal('has_logo_dark', existsSync(logoDarkSrc));
 
   // -- Build tag pages --
-  const tagPages = buildTagPages(galleriesWithImages);
+  const tagPages = buildTagPages(galleriesWithOriginals);
 
   // -- Build location pages --
-  const locationPages = buildLocationPages(galleriesWithImages);
+  const locationPages = buildLocationPages(galleriesWithOriginals);
 
   const buildContext: BuildContext = {
     siteConfig,
-    galleries: galleriesWithImages,
+    galleries: galleriesWithOriginals,
     posts,
     pages,
     crossReferences,
@@ -235,12 +255,12 @@ export async function build(
   await renderAll(engine, buildContext, distDir);
 
   // -- 14. Count output --
-  const photoCount = galleriesWithImages.reduce(
+  const photoCount = galleriesWithOriginals.reduce(
     (sum, g) => sum + g.photos.length,
     0,
   );
   // Pages: homepage + gallery index + galleries + photos + blog index + posts + pages + 404 + feed + sitemap
-  const listedGalleries = galleriesWithImages.filter((g) => g.listed);
+  const listedGalleries = galleriesWithOriginals.filter((g) => g.listed);
   const pageCount =
     1 + // homepage
     1 + // gallery index

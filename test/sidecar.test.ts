@@ -15,7 +15,7 @@ describe('generateSidecars', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it('sets default title to "Untitled" in generated sidecar', async () => {
+  it('leaves the title empty in generated sidecars', async () => {
     // Create a minimal JPEG file (just enough bytes for exiftool/sharp to not crash)
     const jpegPath = resolve(tempDir, 'photo.jpg');
     // Minimal JPEG: SOI marker + EOI marker
@@ -27,6 +27,6 @@ describe('generateSidecars', () => {
 
     const sidecarPath = resolve(tempDir, 'photo.yaml');
     const content = await readFile(sidecarPath, 'utf-8');
-    expect(content).toContain('title: Untitled');
+    expect(content).toContain('title: ""');
   });
 });

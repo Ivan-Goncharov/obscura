@@ -34,7 +34,7 @@
   "@context": "https://schema.org",
   "@type": "ImageObject",
   "name": {{ (photo.metadata.title or (photo.slug | bareslug)) | dump | safe }},
-  "contentUrl": "{% if photo.variants.length %}{{ (photo.variants | bestvariant(2400)).path | absurl }}{% endif %}"
+  "contentUrl": "{% if photo.variants.length %}{{ ((photo | largeimagevariants) | bestvariant(2400)).path | absurl }}{% endif %}"
   {%- if photo.metadata.caption %},
   "description": {{ photo.metadata.caption | dump | safe }}
   {%- endif %}
@@ -53,15 +53,16 @@
   <div class="photo-detail">
     <div class="photo-detail__image">
       {% if photo.variants.length %}
-      <img src="{{ (photo.variants | bestvariant(2400)).path | url }}"
-           srcset="{{ photo.variants | srcset }}"
+      {% set detail_variants = photo | largeimagevariants %}
+      <img src="{{ (detail_variants | bestvariant(2400)).path | url }}"
+           srcset="{{ detail_variants | srcset }}"
            sizes="(max-width: 1200px) 100vw, 1200px"
            alt="{{ photo.metadata.title or (photo.slug | bareslug) }}">
       {% endif %}
     </div>
 
     <div class="photo-detail__body">
-      <h1 class="photo-detail__title">{{ photo.metadata.title or (photo.slug | bareslug) }}</h1>
+      {% if photo.metadata.title %}<h1 class="photo-detail__title">{{ photo.metadata.title }}</h1>{% endif %}
 
       {% if photo.metadata.caption %}
       <p class="photo-detail__caption">{{ photo.metadata.caption }}</p>

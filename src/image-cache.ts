@@ -1,17 +1,23 @@
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  access,
+  readdir,
+  rm,
+} from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { ImageConfig, ImageVariant } from './types.js';
+import type { ImageConfig } from './types.js';
 import { processPhoto, IMAGE_PIPELINE_VERSION } from './image-processing.js';
 import type { ProcessPhotoResult } from './image-processing.js';
 
 const CACHE_DIR = '.cache';
 const CACHE_FILENAME = 'image-cache.json';
 
-interface CacheEntry {
+interface CacheEntry extends ProcessPhotoResult {
   readonly hash: string;
-  readonly variants: readonly ImageVariant[];
-  readonly thumbnailPath: string;
 }
 
 interface CacheManifest {
@@ -59,6 +65,7 @@ function computeParamsHash(config: ImageConfig): string {
     breakpoints: config.breakpoints,
     webp_quality: config.webp_quality,
     max_dimension: config.max_dimension,
+    lightbox_variants: config.lightbox_variants || undefined,
   });
   return createHash('sha256').update(params).digest('hex');
 }
@@ -76,6 +83,10 @@ async function outputFilesExist(
       await access(resolve(distDir, variant.path.replace(/^\//, '')));
     }
     await access(resolve(distDir, entry.thumbnailPath.replace(/^\//, '')));
+    if (entry.lightbox) {
+      await access(resolve(distDir, `.${entry.lightbox.mobilePath}`));
+      await access(resolve(distDir, `.${entry.lightbox.desktopPath}`));
+    }
     return true;
   } catch {
     return false;
@@ -103,12 +114,14 @@ export async function processPhotoWithCache(
   if (
     cached &&
     cached.hash === cacheKey &&
+    (!config.lightbox_variants || cached.lightbox) &&
     (await outputFilesExist(distDir, cached))
   ) {
     return {
       result: {
         variants: cached.variants,
         thumbnailPath: cached.thumbnailPath,
+        lightbox: cached.lightbox,
       },
       fromCache: true,
     };
@@ -117,6 +130,30 @@ export async function processPhotoWithCache(
   const result = await processPhoto(sourcePath, gallerySlug, distDir, config);
 
   return { result, fromCache: false };
+}
+
+/** Keep only the generated WebPs referenced by the current build. */
+async function pruneVariants(
+  distDir: string,
+  subdirectory: 'images' | 'lightbox',
+  activePaths: readonly string[],
+): Promise<void> {
+  const directory = resolve(distDir, 'assets', subdirectory);
+  if (!existsSync(directory)) return;
+  const active = new Set(
+    activePaths.map((path) => resolve(distDir, `.${path}`)),
+  );
+
+  for (const gallery of await readdir(directory, { withFileTypes: true })) {
+    if (!gallery.isDirectory()) continue;
+    const galleryDir = resolve(directory, gallery.name);
+    for (const file of await readdir(galleryDir, { withFileTypes: true })) {
+      const path = resolve(galleryDir, file.name);
+      if (file.isFile() && file.name.endsWith('.webp') && !active.has(path)) {
+        await rm(path, { force: true });
+      }
+    }
+  }
 }
 
 export async function processAllPhotosWithCache(
@@ -153,13 +190,27 @@ export async function processAllPhotosWithCache(
       const paramsHash = computeParamsHash(config);
       newEntries[photo.slug] = {
         hash: computeCacheKey(fileHash, paramsHash),
-        variants: result.variants,
-        thumbnailPath: result.thumbnailPath,
+        ...result,
       };
     }
   }
 
   const newManifest: CacheManifest = { entries: newEntries };
+  const generated = [...results.values()];
+  await pruneVariants(
+    distDir,
+    'lightbox',
+    generated.flatMap(({ lightbox }) =>
+      lightbox ? [lightbox.mobilePath, lightbox.desktopPath] : [],
+    ),
+  );
+  if (config.lightbox_variants) {
+    await pruneVariants(
+      distDir,
+      'images',
+      generated.flatMap(({ variants }) => variants.map(({ path }) => path)),
+    );
+  }
   await saveCacheManifest(projectDir, newManifest);
 
   if (cacheHits > 0) {

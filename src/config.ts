@@ -19,6 +19,8 @@ const DEFAULT_IMAGE_CONFIG: ImageConfig = {
   breakpoints: [400, 800, 1200, 2400],
   webp_quality: 85,
   max_dimension: 2400,
+  lightbox_variants: false,
+  publish_originals: false,
 };
 
 const DEFAULT_LICENSE = 'all-rights-reserved';
@@ -81,6 +83,8 @@ interface RawImageConfig {
   breakpoints?: number[];
   webp_quality?: number;
   max_dimension?: number;
+  lightbox_variants?: boolean;
+  publish_originals?: boolean;
 }
 
 interface RawGalleryEntry {
@@ -236,10 +240,27 @@ export function parseImageConfig(raw: RawImageConfig | undefined): ImageConfig {
     );
   }
 
+  const publishOriginals = raw?.publish_originals ?? false;
+  if (typeof publishOriginals !== 'boolean') {
+    throw new Error(
+      `images.publish_originals must be a boolean, got: ${String(publishOriginals)}`,
+    );
+  }
+
+  const lightboxVariants =
+    raw?.lightbox_variants ?? DEFAULT_IMAGE_CONFIG.lightbox_variants;
+  if (typeof lightboxVariants !== 'boolean') {
+    throw new Error(
+      `images.lightbox_variants must be a boolean, got: ${String(lightboxVariants)}`,
+    );
+  }
+
   return {
     breakpoints,
     webp_quality: webpQuality,
     max_dimension: maxDimension,
+    lightbox_variants: lightboxVariants,
+    publish_originals: publishOriginals,
   };
 }
 

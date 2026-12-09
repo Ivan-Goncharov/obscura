@@ -26,127 +26,78 @@
 }
 
 /* ==========================================================================
-   Arrow navigation — placed in the top bar alongside other controls
+   Download-original and info buttons (top bar, between zoom and close)
    ========================================================================== */
 
-/* Pull arrows out of the viewport-center default and into the top bar */
-.pswp__button--arrow {
-  position: absolute;
-  top: 0;
-  width: 50px;
-  height: 60px;
-  margin-top: 0;
-  z-index: 20;
-  pointer-events: auto;
-  border-radius: 0;
-  background: none;
-  backdrop-filter: none;
-  opacity: 0.85;
-  transition: opacity 0.25s ease;
+.pswp__button--download-original,
+.pswp__button--info {
+  color: var(--pswp-icon-color);
+  text-decoration: none;
 }
 
-.pswp--has_mouse .pswp__button--arrow {
-  opacity: 0.85;
-}
-
-.pswp__button--arrow:hover {
-  opacity: 1;
-  background: none;
-}
-
-/* Position: centered pair in the top bar */
-.pswp__button--arrow--prev {
-  left: 50%;
-  right: auto;
-  transform: translateX(calc(-100% - 2px));
-}
-
-.pswp__button--arrow--next {
-  left: 50%;
-  right: auto;
-  transform: translateX(2px);
-}
-
-/* Size and center the icon to match other top-bar buttons */
-.pswp__button--arrow .pswp__icn {
-  width: 32px;
-  height: 32px;
-  top: 14px;
-  left: 9px;
-  right: auto;
-  margin: 0;
-  transform: none;
-}
-
-.pswp__button--arrow--next .pswp__icn {
-  left: auto;
-  right: 9px;
-  transform: scale(-1, 1);
+.pswp__button--download-original:focus-visible,
+.pswp__button--info:focus-visible {
+  outline: 2px solid var(--pswp-icon-color);
+  outline-offset: -6px;
 }
 
 /* ==========================================================================
-   Caption bar
+   Cursor — the centre click no longer zooms, so drop the zoom-out hint
    ========================================================================== */
 
-.pswp-caption {
+.pswp .pswp__img {
+  cursor: default;
+}
+
+.pswp.pswp--zoomed-in .pswp__img {
+  cursor: grab;
+}
+
+.pswp.pswp--zoomed-in .pswp__img:active {
+  cursor: grabbing;
+}
+
+/* ==========================================================================
+   Caption bar — one compact pill in the bottom-right corner
+   ========================================================================== */
+.pswp-caption-bar {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 1.5rem 1.5rem 1.25rem;
+  padding: 0 1.5rem 1.25rem;
   display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  flex-wrap: wrap;
-  background: rgba(0, 0, 0, 0.7);
+  justify-content: flex-end;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+/* Let swipes and edge clicks pass through the pill */
+.pswp.pswp--ui-visible .pswp-caption-bar {
+  pointer-events: none;
+}
+
+.pswp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
-  pointer-events: auto;
+  text-align: right;
+  max-width: min(20rem, 40vw);
 }
 
-.pswp-caption__title {
-  font-weight: 500;
-  font-size: 0.9375rem;
-  color: #f0eeea;
-}
-
-.pswp-caption__meta {
+.pswp-meta__location {
   font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.8);
   letter-spacing: 0.02em;
 }
 
-.pswp-caption__link {
-  font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.65);
-  text-decoration: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-  margin-left: auto;
-  transition: color 150ms, border-color 150ms;
-}
-
-.pswp-caption__link:hover {
-  color: #f0eeea;
-  border-color: rgba(255, 255, 255, 0.6);
-}
-
-/* License badge — subtle pill in the meta line */
-.pswp-caption__license {
+.pswp-meta__date {
   font-size: 0.6875rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 2px;
-  padding: 0.125rem 0.375rem;
-  white-space: nowrap;
-  line-height: 1.2;
-  transition: color 150ms, border-color 150ms;
-  text-decoration: none;
-  display: inline-block;
-  vertical-align: baseline;
+  letter-spacing: 0.02em;
 }
 
-.pswp-caption__license:hover {
-  color: rgba(255, 255, 255, 0.75);
-  border-color: rgba(255, 255, 255, 0.3);
-}

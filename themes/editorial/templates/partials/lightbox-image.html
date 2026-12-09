@@ -1,0 +1,13 @@
+{% macro lightboxImage(photo) -%}
+  {% if photo.lightbox -%}
+    data-pswp-src="{{ photo.lightbox.mobilePath | url }}"
+    data-pswp-desktop-src="{{ photo.lightbox.desktopPath | url }}"
+    data-pswp-width="{{ photo.lightbox.width }}"
+    data-pswp-height="{{ photo.lightbox.height }}"
+  {%- elseif photo.variants.length -%}
+    {% set variant = photo.variants | bestvariant(2400) -%}
+    data-pswp-src="{{ variant.path | url }}"
+    data-pswp-width="{{ variant.width }}"
+    data-pswp-height="{{ variant.height }}"
+  {%- endif %}
+{%- endmacro %}

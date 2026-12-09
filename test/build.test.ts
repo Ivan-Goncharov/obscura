@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resolve } from 'node:path';
-import { cp, rm, access, readFile, symlink } from 'node:fs/promises';
+import { cp, mkdir, rm, access, readFile, symlink } from 'node:fs/promises';
 import { build } from '../src/build.js';
+import sharp from 'sharp';
 
 const FIXTURE_DIR = resolve(import.meta.dirname, 'fixtures', 'site');
 const WORK_DIR = resolve(import.meta.dirname, 'fixtures', 'site-work');
@@ -13,6 +14,7 @@ describe('full build pipeline', () => {
     await rm(WORK_DIR, { recursive: true, force: true });
     await cp(FIXTURE_DIR, WORK_DIR, { recursive: true });
     // Symlink the real editorial theme (built-in themes stay at project root)
+    await mkdir(resolve(WORK_DIR, 'themes'), { recursive: true });
     await symlink(THEME_SRC, resolve(WORK_DIR, 'themes', 'editorial'));
   });
 
@@ -113,6 +115,71 @@ describe('full build pipeline', () => {
   it('copies PhotoSwipe vendor assets', async () => {
     const pswpPath = resolve(WORK_DIR, 'dist', 'assets', 'vendor', 'photoswipe', 'photoswipe.esm.min.js');
     await expect(access(pswpPath)).resolves.toBeUndefined();
+  });
+
+  it('publishes originals under assets/originals', async () => {
+    const originalPath = resolve(
+      WORK_DIR,
+      'dist',
+      'assets',
+      'originals',
+      'test-gallery',
+      'test-photo.jpg',
+    );
+    await expect(access(originalPath)).resolves.toBeUndefined();
+
+    const sourcePath = resolve(
+      FIXTURE_DIR,
+      'site',
+      'content',
+      'photos',
+      'test-gallery',
+      'test-photo.jpg',
+    );
+    const [original, source] = await Promise.all([
+      readFile(originalPath),
+      readFile(sourcePath),
+    ]);
+    expect(original.equals(source)).toBe(true);
+  });
+
+  it('gallery page exposes original URL and name', async () => {
+    const path = resolve(WORK_DIR, 'dist', 'photography', 'test-gallery', 'index.html');
+    const html = await readFile(path, 'utf-8');
+    expect(html).toContain(
+      'data-pswp-original-url="/assets/originals/test-gallery/test-photo.jpg"',
+    );
+    expect(html).toContain('data-pswp-original-name="test-photo.jpg"');
+  });
+
+  it('homepage exposes original URL and name', async () => {
+    const path = resolve(WORK_DIR, 'dist', 'index.html');
+    const html = await readFile(path, 'utf-8');
+    expect(html).toContain('data-pswp-original-url="/assets/originals/test-gallery/test-photo.jpg"');
+  });
+
+  it('publishes both lightbox files separately from gallery previews', async () => {
+    const dist = resolve(WORK_DIR, 'dist');
+    const html = await readFile(
+      resolve(dist, 'photography', 'test-gallery', 'index.html'),
+      'utf-8',
+    );
+    const mobile = '/assets/lightbox/test-gallery/test-photo-mobile.webp';
+    const desktop = '/assets/lightbox/test-gallery/test-photo-lossless.webp';
+    expect(html).toContain(`data-pswp-src="${mobile}"`);
+    expect(html).toContain(`data-pswp-desktop-src="${desktop}"`);
+    expect(html).toMatch(/srcset="\/assets\/images\/test-gallery\/test-photo-/);
+    await expect(access(resolve(dist, 'assets/images/test-gallery/test-photo-thumb.webp'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const detail = await readFile(resolve(dist, 'photography/test-gallery/test-photo/index.html'), 'utf-8');
+    expect(detail).toContain(`srcset="${mobile} 100w"`);
+
+    const [mobileInfo, desktopBytes, sourceBytes] = await Promise.all([
+      sharp(resolve(dist, `.${mobile}`)).metadata(),
+      sharp(resolve(dist, `.${desktop}`)).raw().toBuffer(),
+      sharp(resolve(dist, 'assets/originals/test-gallery/test-photo.jpg')).raw().toBuffer(),
+    ]);
+    expect(mobileInfo).toMatchObject({ format: 'webp', width: 100, height: 80 });
+    expect(desktopBytes.equals(sourceBytes)).toBe(true);
   });
 
   it('generates image variants', async () => {

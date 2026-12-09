@@ -11,6 +11,14 @@ export interface ImageConfig {
    * smaller sources are never enlarged.
    */
   readonly max_dimension: number;
+  /** Generate dedicated mobile and lossless desktop lightbox images. */
+  readonly lightbox_variants?: boolean;
+  /**
+   * When true, full-size source files are copied to dist/assets/originals/
+   * so the lightbox can offer a "Download original" button. Originals are
+   * published at predictable public URLs and keep all source metadata (EXIF).
+   */
+  readonly publish_originals: boolean;
 }
 
 /**
@@ -208,6 +216,20 @@ export interface ImageVariant {
   readonly path: string;
 }
 
+export interface LightboxVariants {
+  readonly width: number;
+  readonly height: number;
+  readonly mobilePath: string;
+  readonly desktopPath: string;
+}
+
+export interface PhotoOriginal {
+  /** Public URL path (base_path applied by the `url` template filter). */
+  readonly path: string;
+  /** Original file name, used as the download file name. */
+  readonly name: string;
+}
+
 export interface Photo {
   readonly slug: string;
   readonly gallerySlug: string;
@@ -216,6 +238,9 @@ export interface Photo {
   readonly exif: ExifData;
   readonly variants: readonly ImageVariant[];
   readonly thumbnailPath: string;
+  readonly lightbox?: LightboxVariants | undefined;
+  /** Present only when `images.publish_originals` copying succeeded. */
+  readonly original?: PhotoOriginal | undefined;
 }
 
 // ---------------------------------------------------------------------------

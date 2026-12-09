@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resolve } from 'node:path';
 import {
   cp,
+  mkdir,
   rm,
   readFile,
   mkdtemp,
@@ -42,6 +43,7 @@ beforeAll(async () => {
   buildDir = await mkdtemp(resolve(tmpdir(), 'obscura-rt-build-'));
   recoverDir = await mkdtemp(resolve(tmpdir(), 'obscura-rt-recover-'));
   await cp(FIXTURE_DIR, buildDir, { recursive: true });
+  await mkdir(resolve(buildDir, 'themes'), { recursive: true });
   await symlink(
     resolve(PROJECT_ROOT, 'themes', 'editorial'),
     resolve(buildDir, 'themes', 'editorial'),

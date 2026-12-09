@@ -84,4 +84,24 @@ describe('image cache', () => {
     // Untouched on disk — the second run served the cache rather than re-encoding.
     expect((await stat(variantPath)).mtimeMs).toBe(before.mtimeMs);
   });
+
+  it('regenerates missing lightbox files and removes them when disabled', async () => {
+    const config = { ...CONFIG, max_dimension: 800, lightbox_variants: true };
+    const build = () => processAllPhotosWithCache(PHOTOS, WORK_DIR, DIST_DIR, config);
+    const first = (await build()).get('wide')!.lightbox!;
+    const desktop = resolve(DIST_DIR, `.${first.desktopPath}`);
+    const mobile = resolve(DIST_DIR, `.${first.mobilePath}`);
+    const mobileTime = (await stat(mobile)).mtimeMs;
+
+    expect((await build()).get('wide')!.lightbox).toEqual(first);
+    expect((await stat(mobile)).mtimeMs).toBe(mobileTime);
+    await rm(desktop);
+    await build();
+    await expect(stat(desktop)).resolves.toBeDefined();
+
+    const disabled = await processAllPhotosWithCache(PHOTOS, WORK_DIR, DIST_DIR, CONFIG);
+    expect(disabled.get('wide')!.lightbox).toBeUndefined();
+    await expect(stat(desktop)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(mobile)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });

@@ -121,6 +121,16 @@ export function createRenderingEngine(
     return prefixedSrcset(variants as Photo['variants'], siteConfig.base_path);
   });
 
+  env.addFilter('largeimagevariants', (photo: Photo) => {
+    const { lightbox, variants } = photo;
+    if (!lightbox) return variants;
+    const { width, height, mobilePath } = lightbox;
+    return [
+      ...variants.filter((variant) => variant.width < width),
+      { width, height, path: mobilePath },
+    ];
+  });
+
   // Sizes attribute: {{ photo | sizes }}
   env.addFilter('sizes', () => {
     return sizes();

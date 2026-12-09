@@ -1,0 +1,14 @@
+galleries:
+  - slug: beograd-26
+    title: Belgrade, December 2026
+    description: Nine photographs from Belgrade, taken on December 8, 2026. A walk
+      from the square by the church to the tram tracks at sunset.
+    listed: true
+
+  - slug: post-assets
+    title: Blog Images
+    description: Photographs for blog posts.
+    listed: false
+  - slug: balkan-travel-sep-26
+    title: Balkan Travel Sep 26
+    listed: true

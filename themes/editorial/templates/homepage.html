@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/lightbox-image.html" import lightboxImage %}
 
 {% block title %}{{ site.title }}{% if site.subtitle %} - {{ site.subtitle }}{% endif %}{% endblock %}
 
@@ -23,9 +24,10 @@
 {% if hero %}
 <section class="hero">
   {% if hero.photo.variants.length %}
+  {% set hero_variants = hero.photo | largeimagevariants %}
   <img class="hero__image"
-       src="{{ (hero.photo.variants | bestvariant(2400)).path | url }}"
-       srcset="{{ hero.photo.variants | srcset }}"
+       src="{{ (hero_variants | bestvariant(2400)).path | url }}"
+       srcset="{{ hero_variants | srcset }}"
        sizes="100vw"
        alt="{{ hero.photo.metadata.title or (hero.photo.slug | bareslug) }}"
        decoding="async">
@@ -61,16 +63,16 @@
     {% for item in recent_photos %}
     <a class="gallery-item"
        href="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}"
-       data-pswp-src="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).path | url }}{% endif %}"
-       data-pswp-width="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).width }}{% endif %}"
-       data-pswp-height="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).height }}{% endif %}"
+       {{ lightboxImage(item.photo) }}
        data-pswp-title="{{ item.photo.metadata.title }}"
        data-pswp-location="{{ item.photo.metadata.location }}"
        data-pswp-camera="{{ item.photo.metadata.camera }}"
        data-pswp-date="{% if item.photo.metadata.date %}{{ item.photo.metadata.date | dateformat }}{% endif %}"
        data-pswp-license="{{ item.photo.metadata.license }}"
        data-pswp-photographer="{{ item.photo.metadata.photographer }}"
-       data-pswp-permalink="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}">
+       data-pswp-permalink="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}"
+       {% if item.photo.original %}data-pswp-original-url="{{ item.photo.original.path | url }}"
+       data-pswp-original-name="{{ item.photo.original.name }}"{% endif %}>
       {% if item.photo.variants.length %}
       <img src="{{ (item.photo.variants | bestvariant(800)).path | url }}"
            srcset="{{ item.photo.variants | srcset }}"

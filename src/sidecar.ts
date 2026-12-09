@@ -39,7 +39,7 @@ function formatDate(date: Date): string {
 
 function buildSidecarTemplate(exif: ExifData): SidecarTemplate {
   return {
-    title: 'Untitled',
+    title: '',
     date: exif.date ? formatDate(exif.date) : null,
     camera: exif.camera ?? null,
     lens: exif.lens ?? null,

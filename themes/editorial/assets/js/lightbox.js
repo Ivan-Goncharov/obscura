@@ -5,6 +5,7 @@
  *
  *   <a class="gallery-item" href="/photography/gallery/photo/"
  *      data-pswp-src="/assets/images/gallery/photo-2400w.webp"
+ *      data-pswp-desktop-src="/assets/lightbox/gallery/photo-lossless.webp"
  *      data-pswp-width="2400"
  *      data-pswp-height="1600"
  *      data-pswp-title="Photo Title"
@@ -30,9 +31,9 @@
     }
 
     grids.forEach(function (grid) {
-      // Read display-field config from data attribute (default: show all)
+      // Read display-field config from data attribute (default: date + location)
       var fieldsAttr = grid.getAttribute('data-lightbox-fields') || '';
-      var displayFields = fieldsAttr ? fieldsAttr.split(',') : ['date', 'camera', 'lens', 'settings', 'location', 'tags', 'photographer', 'license'];
+      var displayFields = fieldsAttr ? fieldsAttr.split(',') : ['date', 'location'];
 
       grid.addEventListener('click', function (e) {
         var item = e.target.closest('.gallery-item');
@@ -41,22 +42,27 @@
 
         var items = Array.from(grid.querySelectorAll('.gallery-item'));
         var index = items.indexOf(item);
+        var useMobileVariant = window.matchMedia(
+          '(max-width: 48em), (hover: none) and (pointer: coarse)',
+        ).matches;
 
         var slides = items.map(function (el) {
+          var thumbnail = el.querySelector('img');
+          var desktopSrc = el.getAttribute('data-pswp-desktop-src');
           return {
-            src: el.getAttribute('data-pswp-src') || '',
+            src: (!useMobileVariant && desktopSrc) || el.getAttribute('data-pswp-src') || '',
+            loadOnDemand: Boolean(desktopSrc),
+            msrc: desktopSrc && thumbnail && thumbnail.complete && thumbnail.naturalWidth
+              ? thumbnail.currentSrc
+              : '',
             width: parseInt(el.getAttribute('data-pswp-width') || '0', 10),
             height: parseInt(el.getAttribute('data-pswp-height') || '0', 10),
-            alt: el.querySelector('img')
-              ? el.querySelector('img').getAttribute('alt') || ''
-              : '',
-            title: el.getAttribute('data-pswp-title') || '',
+            alt: thumbnail ? thumbnail.alt : '',
             location: el.getAttribute('data-pswp-location') || '',
-            camera: el.getAttribute('data-pswp-camera') || '',
             date: el.getAttribute('data-pswp-date') || '',
-            license: el.getAttribute('data-pswp-license') || '',
-            photographer: el.getAttribute('data-pswp-photographer') || '',
             permalink: el.getAttribute('data-pswp-permalink') || '',
+            originalUrl: el.getAttribute('data-pswp-original-url') || '',
+            originalName: el.getAttribute('data-pswp-original-name') || '',
           };
         });
 
@@ -65,119 +71,198 @@
     });
   }
 
+  var EDGE_ZONE = 0.1; // 10% ширины вьюпорта с каждой стороны
+
+  function isZoomed(pswp) {
+    var slide = pswp.currSlide;
+    return Boolean(slide && slide.zoomLevels && slide.currZoomLevel > slide.zoomLevels.fit + 0.01);
+  }
+
+  function handleZoneAction(pswp, originalEvent) {
+    var width = pswp.element.clientWidth || window.innerWidth;
+    var x = originalEvent.clientX;
+    var inEdge = x <= width * EDGE_ZONE || x >= width * (1 - EDGE_ZONE);
+
+    if (inEdge) {
+      // в зуме края инертны — ничего не делаем
+      if (isZoomed(pswp) || pswp.getNumItems() < 2) return;
+      if (x <= width * EDGE_ZONE) pswp.prev(); else pswp.next();
+      return;
+    }
+
+    // центр: скрыть/показать все слои (встроенный toggle-controls)
+    pswp.element.classList.toggle('pswp--ui-visible');
+  }
+
   function openLightbox(slides, index, displayFields) {
+    var loadOnDemand = slides.some(function (slide) { return slide.loadOnDemand; });
     var pswpOptions = {
       dataSource: slides,
       index: index,
-      bgOpacity: 0.95,
+      bgOpacity: 1,
       showHideAnimationType: 'fade',
-      padding: { top: 60, bottom: 80, left: 20, right: 20 },
+      padding: { top: 0, bottom: 0, left: 0, right: 0 },
+      arrowPrev: false,
+      arrowNext: false,
+      wheelToZoom: true,
       closeOnVerticalDrag: true,
+
+      zoomSVG:
+        '<svg aria-hidden="true" class="pswp__icn" viewBox="0 0 32 32" width="32" height="32">' +
+        '<use class="pswp__icn-shadow" xlink:href="#pswp__icn-zoom"/>' +
+        '<path id="pswp__icn-zoom" d="M14 8a6 6 0 0 1 6 6 6 6 0 0 1-6 6 6 6 0 0 1-6-6 6 6 0 0 1 6-6zm0 2a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4z"/>' +
+        '<path d="M16.09 17.5L22.59 24 24 22.59 17.5 16.09z"/>' +
+        '<path fill="currentColor" class="pswp__zoom-icn-bar-h" d="M11 13h6v2h-6z"/>' +
+        '<path fill="currentColor" class="pswp__zoom-icn-bar-v" d="M13 11h2v6h-2z"/>' +
+        '</svg>',
 
       // Custom caption
       captionEl: true,
+
+      imageClickAction: function (point, e) { handleZoneAction(lightbox, e); },
+      bgClickAction: function (point, e) { handleZoneAction(lightbox, e); },
+      tapAction: function (point, e) { handleZoneAction(lightbox, e); },
     };
+    if (loadOnDemand) pswpOptions.preload = [0, 0];
 
     var lightbox = new PhotoSwipe(pswpOptions);
+
+    if (loadOnDemand) {
+      // PhotoSwipe creates adjacent slides even with preloading disabled.
+      // Show their cached thumbnails and load the large file on activation.
+      lightbox.addFilter('placeholderSrc', function (src, content) {
+        return content.data.loadOnDemand ? content.data.msrc || src : src;
+      });
+      lightbox.on('contentLoadImage', function (event) {
+        if (event.content.data.loadOnDemand && event.content.index !== lightbox.currIndex) {
+          event.preventDefault();
+        }
+      });
+      lightbox.on('contentActivate', function (event) {
+        var content = event.content;
+        if (content.data.loadOnDemand && content.element && !content.isError() && !content.element.hasAttribute('src')) {
+          content.loadImage(false);
+        }
+      });
+    }
 
     // Add custom caption UI
     lightbox.on('uiRegister', function () {
       lightbox.ui.registerElement({
-        name: 'custom-caption',
+        name: 'download-original',
+        order: 15,
+        isButton: true,
+        tagName: 'a',
+        appendTo: 'bar',
+        title: 'Скачать оригинал',
+        ariaLabel: 'Скачать оригинал',
+        html: {
+          isCustomSVG: true,
+          inner:
+            '<path id="pswp__icn-download" d="M15 8h2v8.5l3.75-3.75 1.4 1.4L16 20.4l-6.15-6.15 1.4-1.4L15 16.5V8zM8 18.5v5.5h16v-5.5h-2v3.5H10v-3.5z"/>',
+          outlineID: 'pswp__icn-download',
+        },
+        onInit: function (el) {
+          function updateDownload() {
+            var slide = lightbox.currSlide;
+            var data = slide && slide.data;
+            if (!data || !data.originalUrl) {
+              el.style.display = 'none';
+              el.removeAttribute('href');
+              el.removeAttribute('download');
+              return;
+            }
+            el.href = data.originalUrl;
+            el.setAttribute('download', data.originalName || '');
+            el.style.display = '';
+          }
+
+          updateDownload();
+          lightbox.on('change', updateDownload);
+        },
+      });
+
+      lightbox.ui.registerElement({
+        name: 'info',
+        order: 17,
+        isButton: true,
+        tagName: 'a',
+        appendTo: 'bar',
+        title: 'Открыть страницу фото',
+        ariaLabel: 'Открыть страницу фото',
+        html: {
+          isCustomSVG: true,
+          inner:
+            '<path id="pswp__icn-info" d="M16 8a8 8 0 0 1 8 8 8 8 0 0 1-8 8 8 8 0 0 1-8-8 8 8 0 0 1 8-8zm0 2a6 6 0 0 0-6 6 6 6 0 0 0 6 6 6 6 0 0 0 6-6 6 6 0 0 0-6-6z"/>' +
+            '<path d="M16 11.5a1 1 0 0 1 1 1 1 1 0 0 1-1 1 1 1 0 0 1-1-1 1 1 0 0 1 1-1z"/>' +
+            '<path d="M15 16h2v4.5h-2z"/>',
+          outlineID: 'pswp__icn-info',
+        },
+        onInit: function (el) {
+          function updateInfo() {
+            var slide = lightbox.currSlide;
+            var data = slide && slide.data;
+            if (!data || !data.permalink) {
+              el.style.display = 'none';
+              el.removeAttribute('href');
+              return;
+            }
+            el.href = data.permalink;
+            el.style.display = '';
+          }
+
+          updateInfo();
+          lightbox.on('change', updateInfo);
+        },
+      });
+
+      lightbox.ui.registerElement({
+        name: 'custom-caption-bar',
         order: 9,
         isButton: false,
         appendTo: 'root',
         onInit: function (el) {
-          el.classList.add('pswp-caption');
+          el.classList.add('pswp-caption-bar');
 
-          lightbox.on('change', function () {
+          var meta = document.createElement('div');
+          meta.className = 'pswp-meta';
+
+          el.appendChild(meta);
+
+          function updateCaptionBar() {
             var slide = lightbox.currSlide;
-            if (!slide || !slide.data) {
-              el.innerHTML = '';
+            var data = slide && slide.data;
+            if (!data) {
+              meta.innerHTML = '';
+              meta.style.display = 'none';
               return;
             }
 
-            var data = slide.data;
-            var parts = [];
-
-            if (data.title) {
-              parts.push(
-                '<span class="pswp-caption__title">' +
-                  escapeHtml(data.title) +
-                  '</span>',
-              );
-            }
-
             var showDate = displayFields.indexOf('date') !== -1;
-            var showCamera = displayFields.indexOf('camera') !== -1;
             var showLocation = displayFields.indexOf('location') !== -1;
-            var showPhotographer = displayFields.indexOf('photographer') !== -1;
-            var showLicense = displayFields.indexOf('license') !== -1;
-            var isMobile = window.matchMedia('(max-width: 48em)').matches;
 
-            var meta = [];
-            if (showLocation && data.location) meta.push(escapeHtml(data.location));
-            if (showCamera && !isMobile && data.camera) meta.push(escapeHtml(data.camera));
-            if (showDate && data.date) meta.push(escapeHtml(data.date));
-            if (showPhotographer && data.photographer) meta.push('by ' + escapeHtml(data.photographer));
-
-            if (meta.length) {
-              parts.push(
-                '<span class="pswp-caption__meta">' +
-                  meta.join(' &middot; ') +
+            var metaParts = [];
+            if (showLocation && data.location) {
+              metaParts.push(
+                '<span class="pswp-meta__location">' +
+                  escapeHtml(data.location) +
+                  '</span>',
+              );
+            }
+            if (showDate && data.date) {
+              metaParts.push(
+                '<span class="pswp-meta__date">' +
+                  escapeHtml(data.date) +
                   '</span>',
               );
             }
 
-            if (showLicense && data.license) {
-              var licenseLabels = {
-                'all-rights-reserved': '\u00A9 All Rights Reserved',
-                'CC-BY-4.0': 'CC BY 4.0',
-                'CC-BY-SA-4.0': 'CC BY-SA 4.0',
-                'CC-BY-NC-4.0': 'CC BY-NC 4.0',
-                'CC-BY-NC-SA-4.0': 'CC BY-NC-SA 4.0',
-                'CC-BY-ND-4.0': 'CC BY-ND 4.0',
-                'CC-BY-NC-ND-4.0': 'CC BY-NC-ND 4.0',
-                'CC0-1.0': 'CC0 1.0',
-              };
-              var licenseUrls = {
-                'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
-                'CC-BY-SA-4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
-                'CC-BY-NC-4.0': 'https://creativecommons.org/licenses/by-nc/4.0/',
-                'CC-BY-NC-SA-4.0': 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
-                'CC-BY-ND-4.0': 'https://creativecommons.org/licenses/by-nd/4.0/',
-                'CC-BY-NC-ND-4.0': 'https://creativecommons.org/licenses/by-nc-nd/4.0/',
-                'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
-              };
-              var licenseLabel = licenseLabels[data.license] || data.license;
-              var licenseUrl = licenseUrls[data.license];
-              if (licenseUrl) {
-                parts.push(
-                  '<a class="pswp-caption__license" href="' +
-                    escapeHtml(licenseUrl) +
-                    '" target="_blank" rel="noopener noreferrer">' +
-                    escapeHtml(licenseLabel) +
-                    '</a>',
-                );
-              } else {
-                parts.push(
-                  '<span class="pswp-caption__license">' +
-                    escapeHtml(licenseLabel) +
-                    '</span>',
-                );
-              }
-            }
+            meta.innerHTML = metaParts.join('');
+            meta.style.display = metaParts.length ? '' : 'none';
+          }
 
-            if (data.permalink) {
-              parts.push(
-                '<a class="pswp-caption__link" href="' +
-                  escapeHtml(data.permalink) +
-                  '">View details &rarr;</a>',
-              );
-            }
-
-            el.innerHTML = parts.join('');
-          });
+          updateCaptionBar();
+          lightbox.on('change', updateCaptionBar);
         },
       });
     });

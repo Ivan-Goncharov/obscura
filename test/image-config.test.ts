@@ -11,6 +11,8 @@ describe('parseImageConfig', () => {
       breakpoints: [400, 800, 1200, 2400],
       webp_quality: 85,
       max_dimension: 2400,
+      lightbox_variants: false,
+      publish_originals: false,
     });
   });
 
@@ -23,6 +25,24 @@ describe('parseImageConfig', () => {
 
   it('accepts an explicit max_dimension', () => {
     expect(parseImageConfig({ max_dimension: 1600 }).max_dimension).toBe(1600);
+  });
+
+  it('defaults publish_originals to false', () => {
+    expect(parseImageConfig({}).publish_originals).toBe(false);
+  });
+
+  it('accepts publish_originals: true', () => {
+    expect(parseImageConfig({ publish_originals: true }).publish_originals).toBe(
+      true,
+    );
+  });
+
+  it('rejects a non-boolean publish_originals', () => {
+    expect(() =>
+      parseImageConfig({
+        publish_originals: 'yes' as unknown as boolean,
+      }),
+    ).toThrow(/publish_originals/);
   });
 
   it('rejects a non-positive max_dimension', () => {

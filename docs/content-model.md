@@ -28,7 +28,7 @@ Sidecar values always win over EXIF data when both are present. Empty sidecar fi
 
 ### Auto-Generated Sidecars
 
-When you run `npm run build`, Obscura creates sidecar files for any photo that doesn't have one yet. These are pre-filled with EXIF data (date, camera, lens, focal length, ISO, aperture, shutter speed, photographer from the EXIF Artist tag) and the title defaults to "Untitled". You only need to add meaningful titles, locations, and captions.
+When you run `npm run build`, Obscura creates sidecar files for any photo that doesn't have one yet. These are pre-filled with EXIF data (date, camera, lens, focal length, ISO, aperture, shutter speed, photographer from the EXIF Artist tag). The title and other free-text fields are left empty so you only fill in what you actually want.
 
 Use `npm run sidecar` to fill in missing fields interactively with terminal image previews, or edit the YAML files by hand. See the [CLI Reference](./cli.md#npm-run-sidecar) for details.
 
@@ -78,6 +78,7 @@ All site-wide settings live in `site/config/site.yaml`. Here is a complete refer
 | `images.breakpoints` | number[] | yes | `[400, 800, 1200, 2400]` | Responsive image widths to generate |
 | `images.webp_quality` | number | yes | `85` | WebP compression quality (1–100) |
 | `images.max_dimension` | number | yes | `2400` | Cap on the longest side of any generated variant |
+| `images.lightbox_variants` | boolean | no | `false` | Generate high-quality mobile and lossless desktop WebPs for the lightbox |
 
 ### Minimal example
 
@@ -105,6 +106,7 @@ images:
   breakpoints: [400, 800, 1200, 2400]
   webp_quality: 85
   max_dimension: 2400
+  publish_originals: false
 ```
 
 See the sections below for detailed documentation of `photo_display_fields`, `lightbox_display_fields`, `navigation`, `social_links`, and `gallery_default_layout`.
@@ -116,6 +118,7 @@ images:
   breakpoints: [400, 800, 1200, 2400]
   webp_quality: 85
   max_dimension: 2400
+  publish_originals: false
 ```
 
 `max_dimension` caps the **longest side** of every generated variant — width for
@@ -146,6 +149,35 @@ Lowering `max_dimension` shrinks your output and speeds up builds at the cost of
 detail on HiDPI displays. Raising it above the largest breakpoint lets large
 originals through at higher resolution. Changing it re-processes every photo on
 the next build.
+
+### High-quality lightbox images
+
+Set `lightbox_variants: true` under `images` to add two WebPs per photo at
+`max_dimension` or the source size, whichever is smaller. The Editorial
+lightbox uses quality 95 with `smartSubsample` on narrow and touch-first screens
+and lossless WebP on wider desktop screens. It loads the large file when its
+slide opens and uses the gallery thumbnail for adjacent slides.
+
+Gallery pages use the configured `breakpoints`. With this option enabled, the
+build reuses the smallest preview as the thumbnail and skips generating a
+separate full-size preview. It still emits a native-size preview if the source
+is smaller than every configured breakpoint. The homepage hero and photo detail
+page use the high-quality mobile WebP as their largest image candidate.
+
+The lossless version preserves the resized pixels. `publish_originals` controls
+access to the full-size source separately.
+
+### Publishing originals
+
+Set `publish_originals: true` to copy each full-size source file to
+`assets/originals/<gallery>/<original-name>`. The lightbox then shows a
+"Download original" button that saves the file under its original name. Files
+are copied byte-for-byte, so all source metadata (including EXIF) is preserved.
+
+This is off by default: originals are larger than WebP variants and are served
+directly from your site. The `assets/originals/` directory is recreated on every
+build, so deleted or renamed photos and disabling the option never leave stale
+files behind.
 
 ## Site Configuration — Display Fields
 

@@ -1,7 +1,12 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve, basename, extname } from 'node:path';
 import sharp from 'sharp';
-import type { ImageConfig, ImageVariant, Photo } from './types.js';
+import type {
+  ImageConfig,
+  ImageVariant,
+  LightboxVariants,
+  Photo,
+} from './types.js';
 
 const THUMBNAIL_WIDTH = 400;
 
@@ -13,7 +18,7 @@ const THUMBNAIL_WIDTH = 400;
  * here alters the variants a given source produces, so existing caches
  * invalidate instead of quietly serving stale output.
  */
-export const IMAGE_PIPELINE_VERSION = 2;
+export const IMAGE_PIPELINE_VERSION = 3;
 
 /**
  * Scale a source down so its longest side fits within `maxDimension`.
@@ -53,6 +58,39 @@ async function ensureDir(dir: string): Promise<void> {
 export interface ProcessPhotoResult {
   readonly variants: readonly ImageVariant[];
   readonly thumbnailPath: string;
+  readonly lightbox?: LightboxVariants | undefined;
+}
+
+async function processLightboxVariants(
+  sourcePath: string,
+  gallerySlug: string,
+  distDir: string,
+  photoBase: string,
+  maxDimension: number,
+): Promise<LightboxVariants> {
+  const directory = resolve(distDir, 'assets', 'lightbox', gallerySlug);
+  await mkdir(directory, { recursive: true });
+
+  const mobile = `${photoBase}-mobile.webp`;
+  const desktop = `${photoBase}-lossless.webp`;
+  const image = sharp(sourcePath).resize(maxDimension, maxDimension, {
+    fit: 'inside',
+    withoutEnlargement: true,
+  });
+  const [info] = await Promise.all([
+    image
+      .clone()
+      .webp({ quality: 95, smartSubsample: true })
+      .toFile(resolve(directory, mobile)),
+    image.webp({ lossless: true }).toFile(resolve(directory, desktop)),
+  ]);
+
+  return {
+    width: info.width,
+    height: info.height,
+    mobilePath: `/assets/lightbox/${gallerySlug}/${mobile}`,
+    desktopPath: `/assets/lightbox/${gallerySlug}/${desktop}`,
+  };
 }
 
 export async function processPhoto(
@@ -103,9 +141,8 @@ export async function processPhoto(
     });
   }
 
-  // Emit the native (capped) variant whenever the breakpoints leave resolution
-  // on the table. This also covers sources smaller than every breakpoint, which
-  // would otherwise produce no variants at all and render as nothing.
+  // With dedicated lightbox images, only add a native preview if none of the
+  // configured widths fit the source. Otherwise preserve the full-size variant.
   const maxGeneratedWidth =
     variants.length > 0 ? Math.max(...variants.map((v) => v.width)) : 0;
 
@@ -117,7 +154,10 @@ export async function processPhoto(
     );
   }
 
-  if (effectiveWidth > maxGeneratedWidth) {
+  if (
+    effectiveWidth > maxGeneratedWidth &&
+    (!config.lightbox_variants || maxGeneratedWidth === 0)
+  ) {
     const filename = variantFilename(photoBase, effectiveWidth);
     const outPath = resolve(outDir, filename);
 
@@ -131,6 +171,26 @@ export async function processPhoto(
       height: info.height,
       path: `/assets/images/${gallerySlug}/${filename}`,
     });
+  }
+
+  if (config.lightbox_variants) {
+    const lightbox = await processLightboxVariants(
+      sourcePath,
+      gallerySlug,
+      distDir,
+      photoBase,
+      config.max_dimension,
+    );
+    const smallest = variants.reduce<ImageVariant | undefined>(
+      (current, variant) =>
+        !current || variant.width < current.width ? variant : current,
+      undefined,
+    );
+    return {
+      variants,
+      thumbnailPath: smallest?.path ?? lightbox.mobilePath,
+      lightbox,
+    };
   }
 
   // Generate thumbnail

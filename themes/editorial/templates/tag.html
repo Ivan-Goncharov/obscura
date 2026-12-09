@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/lightbox-image.html" import lightboxImage %}
 
 {% set nav_current = 'tags' %}
 
@@ -18,16 +19,16 @@
     {% for item in tag_page.photos %}
     <a class="gallery-item"
        href="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}"
-       data-pswp-src="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).path | url }}{% endif %}"
-       data-pswp-width="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).width }}{% endif %}"
-       data-pswp-height="{% if item.photo.variants.length %}{{ (item.photo.variants | bestvariant(2400)).height }}{% endif %}"
+       {{ lightboxImage(item.photo) }}
        data-pswp-title="{{ item.photo.metadata.title }}"
        data-pswp-location="{{ item.photo.metadata.location }}"
        data-pswp-camera="{{ item.photo.metadata.camera }}"
        data-pswp-date="{% if item.photo.metadata.date %}{{ item.photo.metadata.date | dateformat }}{% endif %}"
        data-pswp-license="{{ item.photo.metadata.license }}"
        data-pswp-photographer="{{ item.photo.metadata.photographer }}"
-       data-pswp-permalink="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}">
+       data-pswp-permalink="{{ ('/photography/' + item.gallery.slug + '/' + (item.photo.slug | bareslug) + '/') | url }}"
+       {% if item.photo.original %}data-pswp-original-url="{{ item.photo.original.path | url }}"
+       data-pswp-original-name="{{ item.photo.original.name }}"{% endif %}>
       {% if item.photo.variants.length %}
       <img src="{{ (item.photo.variants | bestvariant(800)).path | url }}"
            srcset="{{ item.photo.variants | srcset }}"
