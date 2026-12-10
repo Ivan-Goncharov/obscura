@@ -10,6 +10,7 @@ node_modules/
 dist/
 dist-build/
 .cache/
+.wrangler/
 
 # ============================================================
 # Large photo binaries (see ADR-011)
