@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     })();
   });
 
-  server.listen(port, () => {
+  server.listen(port, '127.0.0.1', () => {
     console.log(`⦿ Serving at http://localhost:${String(port)}/`);
     console.log('  Watching for changes… (Ctrl+C to stop)\n');
   });

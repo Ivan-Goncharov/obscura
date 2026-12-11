@@ -46,6 +46,8 @@ const EXIF_PICK_FIELDS = [
   'FNumber',
   'FocalLength',
   'ExposureTime',
+  'GPSLatitude',
+  'GPSLongitude',
   'latitude',
   'longitude',
   'Artist',

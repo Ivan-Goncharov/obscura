@@ -7,8 +7,8 @@ focal_length: 40
 iso: 400
 aperture: 6.3
 shutter_speed: 1/160
-gps_lat:
-gps_lon:
+gps_lat: 44.817600000000006
+gps_lon: 20.4633
 location: "Belgrade, Serbia"
 caption: ""
 photographer:
