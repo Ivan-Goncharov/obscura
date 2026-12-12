@@ -5,6 +5,7 @@
 /* Lightbox background adapts to theme */
 .pswp {
   --pswp-bg: var(--color-bg);
+  overscroll-behavior-x: contain;
 }
 
 /* Make close/arrow icons solid in light mode.

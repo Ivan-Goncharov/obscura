@@ -72,6 +72,14 @@
   }
 
   var EDGE_ZONE = 0.1; // 10% ширины вьюпорта с каждой стороны
+  var WHEEL_LINE_PX = 18;
+  var WHEEL_GESTURE_THRESHOLD = 50;
+  var WHEEL_AXIS_RATIO = 1.5;
+  var WHEEL_AXIS_NOISE_PX = 8;
+  var WHEEL_GESTURE_PAUSE_MS = 180;
+  var WHEEL_GESTURE_MIN_DELTA = 12;
+  var WHEEL_GESTURE_REACCELERATION_RATIO = 1.5;
+  var WHEEL_GESTURE_DECELERATION_RATIO = 0.95;
 
   function isZoomed(pswp) {
     var slide = pswp.currSlide;
@@ -126,6 +134,93 @@
     if (loadOnDemand) pswpOptions.preload = [0, 0];
 
     var lightbox = new PhotoSwipe(pswpOptions);
+
+    var wheelAxis = null;
+    var wheelDistance = 0;
+    var wheelTransitioned = false;
+    var wheelResetTimer = null;
+    var wheelLastDeltaX = 0;
+    var wheelDecelerationSamples = 0;
+
+    function resetWheelGesture() {
+      wheelAxis = null;
+      wheelDistance = 0;
+      wheelTransitioned = false;
+      wheelResetTimer = null;
+      wheelLastDeltaX = 0;
+      wheelDecelerationSamples = 0;
+    }
+
+    function onWheel(event) {
+      var originalEvent = event.originalEvent;
+      if (!originalEvent || originalEvent.ctrlKey) return;
+
+      var deltaX = originalEvent.deltaX * (originalEvent.deltaMode === 1
+        ? WHEEL_LINE_PX
+        : originalEvent.deltaMode === 2
+          ? (lightbox.element.clientWidth || window.innerWidth)
+          : 1);
+      var deltaY = originalEvent.deltaY * (originalEvent.deltaMode === 1
+        ? WHEEL_LINE_PX
+        : originalEvent.deltaMode === 2
+          ? (lightbox.element.clientHeight || window.innerHeight)
+          : 1);
+      if (deltaX === 0 && deltaY === 0) return;
+      if (wheelAxis === null) {
+        if (Math.abs(deltaX) > Math.abs(deltaY) * WHEEL_AXIS_RATIO) wheelAxis = 'x';
+        else if (Math.abs(deltaY) > WHEEL_AXIS_NOISE_PX) wheelAxis = 'y';
+        else return;
+      }
+
+      if (wheelResetTimer !== null) window.clearTimeout(wheelResetTimer);
+      wheelResetTimer = window.setTimeout(resetWheelGesture, WHEEL_GESTURE_PAUSE_MS);
+      if (wheelAxis === 'y') return;
+
+      event.preventDefault();
+
+      if (isZoomed(lightbox)) {
+        var slide = lightbox.currSlide;
+        if (slide && slide.pan && typeof slide.panTo === 'function') {
+          slide.panTo(slide.pan.x - deltaX, slide.pan.y);
+        }
+        return;
+      }
+
+      if (lightbox.getNumItems() < 2) return;
+      var deltaMagnitude = Math.abs(deltaX);
+      var previousMagnitude = Math.abs(wheelLastDeltaX);
+      var directionChanged = wheelLastDeltaX !== 0 && deltaX * wheelLastDeltaX < 0;
+      var resumedAfterDeceleration = wheelDecelerationSamples >= 2
+        && deltaMagnitude >= WHEEL_GESTURE_MIN_DELTA
+        && deltaMagnitude >= previousMagnitude * WHEEL_GESTURE_REACCELERATION_RATIO;
+
+      if (wheelTransitioned && deltaMagnitude >= WHEEL_GESTURE_MIN_DELTA
+        && (directionChanged || resumedAfterDeceleration)) {
+        wheelTransitioned = false;
+        wheelDistance = 0;
+        wheelDecelerationSamples = 0;
+      } else if (wheelTransitioned) {
+        if (deltaMagnitude < previousMagnitude * WHEEL_GESTURE_DECELERATION_RATIO) {
+          wheelDecelerationSamples += 1;
+        }
+        wheelLastDeltaX = deltaX;
+        return;
+      }
+
+      wheelLastDeltaX = deltaX;
+      wheelDistance += deltaX;
+      if (Math.abs(wheelDistance) < WHEEL_GESTURE_THRESHOLD) return;
+
+      wheelTransitioned = true;
+      if (wheelDistance > 0) lightbox.next();
+      else lightbox.prev();
+    }
+
+    lightbox.on('wheel', onWheel);
+    lightbox.on('close', function () {
+      if (wheelResetTimer !== null) window.clearTimeout(wheelResetTimer);
+      resetWheelGesture();
+    });
 
     if (loadOnDemand) {
       // PhotoSwipe creates adjacent slides even with preloading disabled.
