@@ -39,6 +39,39 @@ async function makeSource(
   return path;
 }
 
+async function makeOrientedSource(
+  name: string,
+  orientation?: number,
+): Promise<string> {
+  const path = resolve(SRC_DIR, `${name}.jpg`);
+  const width = 80;
+  const height = 40;
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const offset = (y * width + x) * 3;
+      const color =
+        x < width / 2
+          ? y < height / 2
+            ? [240, 20, 20]
+            : [20, 240, 20]
+          : y < height / 2
+            ? [20, 20, 240]
+            : [240, 220, 20];
+      pixels[offset] = color[0]!;
+      pixels[offset + 1] = color[1]!;
+      pixels[offset + 2] = color[2]!;
+    }
+  }
+  let pipeline = sharp(pixels, { raw: { width, height, channels: 3 } }).jpeg({
+    quality: 100,
+  });
+  if (orientation !== undefined)
+    pipeline = pipeline.withMetadata({ orientation });
+  await pipeline.toFile(path);
+  return path;
+}
+
 /** Shorthand "WxH" descriptors for the variants of a processed photo. */
 function dims(
   variants: readonly { readonly width: number; readonly height: number }[],
@@ -134,7 +167,12 @@ describe('processPhoto — variant generation', () => {
 
   it('produces no duplicate variant when the source width sits on a breakpoint', async () => {
     const source = await makeSource('on-breakpoint', 1200, 2048);
-    const result = await processPhoto(source, 'on-breakpoint', DIST_DIR, CONFIG);
+    const result = await processPhoto(
+      source,
+      'on-breakpoint',
+      DIST_DIR,
+      CONFIG,
+    );
     expect(dims(result.variants)).toEqual(['400x683', '800x1365', '1200x2048']);
   });
 
@@ -158,7 +196,12 @@ describe('processPhoto — variant generation', () => {
       ...CONFIG,
       max_dimension: 1600,
     });
-    expect(dims(result.variants)).toEqual(['400x267', '800x533', '1200x800', '1600x1067']);
+    expect(dims(result.variants)).toEqual([
+      '400x267',
+      '800x533',
+      '1200x800',
+      '1600x1067',
+    ]);
   });
 
   it('writes variant files whose names match their actual width', async () => {
@@ -211,5 +254,143 @@ describe('processPhoto — variant generation', () => {
       ].sort(),
     );
     expect(result.variants.length).toBe(4);
+  });
+});
+
+describe('EXIF orientation', () => {
+  const quadrantColors = {
+    red: [240, 20, 20],
+    green: [20, 240, 20],
+    blue: [20, 20, 240],
+    yellow: [240, 220, 20],
+  } as const;
+  const expectedQuadrants: readonly (keyof typeof quadrantColors)[][] = [
+    ['red', 'blue', 'green', 'yellow'],
+    ['blue', 'red', 'yellow', 'green'],
+    ['yellow', 'green', 'blue', 'red'],
+    ['green', 'yellow', 'red', 'blue'],
+    ['red', 'green', 'blue', 'yellow'],
+    ['green', 'red', 'yellow', 'blue'],
+    ['yellow', 'blue', 'green', 'red'],
+    ['blue', 'yellow', 'red', 'green'],
+  ];
+  for (let orientation = 1; orientation <= 8; orientation++) {
+    it(`auto-orients orientation ${String(orientation)} without applying it twice`, async () => {
+      const source = await makeOrientedSource(
+        `orientation-${String(orientation)}`,
+        orientation,
+      );
+      const result = await processPhoto(
+        source,
+        `orientation-${String(orientation)}`,
+        DIST_DIR,
+        {
+          ...CONFIG,
+          breakpoints: [20, 100],
+          max_dimension: 60,
+        },
+      );
+      const swapsSides = orientation >= 5;
+      const expectedWidth = swapsSides ? 30 : 60;
+      const expectedHeight = swapsSides ? 60 : 30;
+      expect(
+        result.variants.map(({ width, height }) => [width, height]),
+      ).toEqual([
+        [20, Math.round((20 * expectedHeight) / expectedWidth)],
+        [expectedWidth, expectedHeight],
+      ]);
+      const variantPath = resolve(
+        DIST_DIR,
+        result.variants.at(-1)!.path.replace(/^\//, ''),
+      );
+      const output = sharp(variantPath);
+      const outputMetadata = await output.metadata();
+      expect(outputMetadata).toMatchObject({
+        width: expectedWidth,
+        height: expectedHeight,
+      });
+      expect(outputMetadata.orientation).toBeUndefined();
+      const { data, info } = await output
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const pixelAt = (x: number, y: number): number[] => {
+        const i = (y * info.width + x) * info.channels;
+        return [data[i]!, data[i + 1]!, data[i + 2]!];
+      };
+      const positions = [
+        [Math.floor(info.width / 4), Math.floor(info.height / 4)],
+        [Math.floor((info.width * 3) / 4), Math.floor(info.height / 4)],
+        [Math.floor(info.width / 4), Math.floor((info.height * 3) / 4)],
+        [Math.floor((info.width * 3) / 4), Math.floor((info.height * 3) / 4)],
+      ];
+      const colors = expectedQuadrants[orientation - 1]!;
+      for (const [index, [x, y]] of positions.entries()) {
+        const actual = pixelAt(x!, y!);
+        const expected = quadrantColors[colors[index]!];
+        for (const [channel, expectedChannel] of expected.entries()) {
+          expect(Math.abs(actual[channel]! - expectedChannel)).toBeLessThan(50);
+        }
+      }
+    });
+  }
+
+  it('handles missing orientation and orients thumbnail plus both lightbox outputs', async () => {
+    const source = await makeOrientedSource('orientation-missing');
+    const normal = await processPhoto(source, 'orientation-missing', DIST_DIR, {
+      ...CONFIG,
+      breakpoints: [40, 100],
+      max_dimension: 60,
+    });
+    expect(
+      normal.variants.map(({ width, height }) => [width, height]),
+    ).toContainEqual([60, 30]);
+    const thumbMeta = await sharp(
+      resolve(DIST_DIR, normal.thumbnailPath.replace(/^\//, '')),
+    ).metadata();
+    expect([thumbMeta.width, thumbMeta.height]).toEqual([80, 40]);
+
+    const orientedThumbSource = await makeOrientedSource(
+      'orientation-thumb',
+      6,
+    );
+    const orientedThumbResult = await processPhoto(
+      orientedThumbSource,
+      'orientation-thumb',
+      DIST_DIR,
+      {
+        ...CONFIG,
+        breakpoints: [20],
+        max_dimension: 60,
+      },
+    );
+    const orientedThumbMeta = await sharp(
+      resolve(DIST_DIR, orientedThumbResult.thumbnailPath.replace(/^\//, '')),
+    ).metadata();
+    expect([orientedThumbMeta.width, orientedThumbMeta.height]).toEqual([
+      40, 80,
+    ]);
+
+    const oriented = await makeOrientedSource('orientation-lightbox', 6);
+    const result = await processPhoto(
+      oriented,
+      'orientation-lightbox',
+      DIST_DIR,
+      {
+        ...CONFIG,
+        breakpoints: [20],
+        max_dimension: 60,
+        lightbox_variants: true,
+      },
+    );
+    expect(result.lightbox).toMatchObject({ width: 30, height: 60 });
+    for (const path of [
+      result.lightbox!.mobilePath,
+      result.lightbox!.desktopPath,
+    ]) {
+      expect(
+        await sharp(resolve(DIST_DIR, path.replace(/^\//, ''))).metadata(),
+      ).toMatchObject({ width: 30, height: 60 });
+    }
+    expect(srcset(result.variants)).toContain('20w');
   });
 });

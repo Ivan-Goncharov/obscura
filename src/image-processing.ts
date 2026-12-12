@@ -18,7 +18,7 @@ const THUMBNAIL_WIDTH = 400;
  * here alters the variants a given source produces, so existing caches
  * invalidate instead of quietly serving stale output.
  */
-export const IMAGE_PIPELINE_VERSION = 3;
+export const IMAGE_PIPELINE_VERSION = 4;
 
 /**
  * Scale a source down so its longest side fits within `maxDimension`.
@@ -73,10 +73,12 @@ async function processLightboxVariants(
 
   const mobile = `${photoBase}-mobile.webp`;
   const desktop = `${photoBase}-lossless.webp`;
-  const image = sharp(sourcePath).resize(maxDimension, maxDimension, {
-    fit: 'inside',
-    withoutEnlargement: true,
-  });
+  const image = sharp(sourcePath)
+    .autoOrient()
+    .resize(maxDimension, maxDimension, {
+      fit: 'inside',
+      withoutEnlargement: true,
+    });
   const [info] = await Promise.all([
     image
       .clone()
@@ -105,8 +107,7 @@ export async function processPhoto(
 
   const image = sharp(sourcePath);
   const metadata = await image.metadata();
-  const sourceWidth: number = (metadata.width as number | undefined) ?? 0;
-  const sourceHeight: number = (metadata.height as number | undefined) ?? 0;
+  const { width: sourceWidth, height: sourceHeight } = metadata.autoOrient;
 
   // Apply the longest-side cap once, up front. Everything downstream works
   // from this effective size, so no individual variant can exceed the cap and
@@ -130,6 +131,7 @@ export async function processPhoto(
     const outPath = resolve(outDir, filename);
 
     const info = await sharp(sourcePath)
+      .autoOrient()
       .resize(breakpoint, undefined, { withoutEnlargement: true })
       .webp({ quality: config.webp_quality })
       .toFile(outPath);
@@ -162,6 +164,7 @@ export async function processPhoto(
     const outPath = resolve(outDir, filename);
 
     const info = await sharp(sourcePath)
+      .autoOrient()
       .resize(effectiveWidth, undefined, { withoutEnlargement: true })
       .webp({ quality: config.webp_quality })
       .toFile(outPath);
@@ -198,6 +201,7 @@ export async function processPhoto(
   const thumbPath = resolve(outDir, thumbFilename);
 
   await sharp(sourcePath)
+    .autoOrient()
     .resize(THUMBNAIL_WIDTH, undefined, { withoutEnlargement: true })
     .webp({ quality: config.webp_quality })
     .toFile(thumbPath);

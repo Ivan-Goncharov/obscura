@@ -59,6 +59,7 @@ async function renderAnsiImage(
   cols: number,
 ): Promise<string> {
   const { info, data } = await sharp(photoPath)
+    .autoOrient()
     .resize({ width: cols, withoutEnlargement: true })
     .ensureAlpha()
     .raw()
