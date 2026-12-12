@@ -37,7 +37,10 @@ function formatDate(date: Date): string {
   return date.toISOString().split('T')[0] ?? '';
 }
 
-function buildSidecarTemplate(exif: ExifData): SidecarTemplate {
+function buildSidecarTemplate(
+  exif: ExifData,
+  location: string,
+): SidecarTemplate {
   return {
     title: '',
     date: exif.date ? formatDate(exif.date) : null,
@@ -49,7 +52,7 @@ function buildSidecarTemplate(exif: ExifData): SidecarTemplate {
     shutter_speed: exif.shutter_speed ?? null,
     gps_lat: exif.gps_lat ?? null,
     gps_lon: exif.gps_lon ?? null,
-    location: '',
+    location,
     caption: '',
     photographer: exif.photographer ?? null,
     tags: [],
@@ -62,6 +65,10 @@ function sidecarToYaml(template: SidecarTemplate): string {
     lineWidth: 0,
   });
   return SIDECAR_HEADER + yamlContent;
+}
+
+export function formatPhotoSidecar(exif: ExifData, location = ''): string {
+  return sidecarToYaml(buildSidecarTemplate(exif, location));
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -114,8 +121,7 @@ export async function generateSidecars(
       warnings.push(exifResult.warning);
     }
 
-    const template = buildSidecarTemplate(exifResult.data);
-    const yamlContent = sidecarToYaml(template);
+    const yamlContent = formatPhotoSidecar(exifResult.data);
     await writeFile(sidecarPath, yamlContent, 'utf-8');
     generated.push(sidecarPath);
   }

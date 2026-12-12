@@ -43,6 +43,20 @@ Add your photos to `site/content/photos/<gallery>/`, declare galleries in `site/
 
 See the **[Getting Started guide](docs/getting-started.md)** for the full walkthrough.
 
+### Add locations from GPS
+
+After importing photos, preview the nearest named settlement for each group of GPS coordinates, then save the proposed labels and build:
+
+```bash
+npm run locations -- my-gallery
+npm run locations -- my-gallery --apply
+npm run build
+```
+
+Omit the gallery slug to check all configured galleries. The command looks up photos with an empty `location`, using a valid GPS pair from the YAML or falling back to EXIF. The preview prints the proposed label, distance, and affected files. Only `--apply` updates YAML, and it creates a standard sidecar for a matching photo that has none yet. Photos without GPS or without a settlement within 20 km are reported and skipped. Review results near borders and outside urban areas before applying.
+
+The command downloads and caches the [GeoNames cities500 dataset](https://www.geonames.org/export/) on first use, using `unzip` to extract it. GPS lookups run locally. For offline setup or if downloading fails, extract [cities500.zip](https://download.geonames.org/export/dump/cities500.zip) and pass `--cities /path/to/cities500.txt` to both commands. Place labels derived from this dataset use GeoNames data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit [GeoNames](https://www.geonames.org/) when publishing them.
+
 ![Screenshot of CLI sidecar editor](/docs/assets/sidecar.png)
 
 ## Project Structure
