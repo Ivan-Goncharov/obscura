@@ -83,6 +83,7 @@ export async function build(
       for (const entry of assetEntries) {
         if (
           entry === 'images' ||
+          (entry === 'originals' && siteConfig.images.publish_originals) ||
           (entry === 'lightbox' && siteConfig.images.lightbox_variants)
         )
           continue;
@@ -165,11 +166,13 @@ export async function build(
       sourcePath: p.sourcePath,
     })),
   );
+  const sourceHashes = new Map<string, string>();
   const imageResults = await processAllPhotosWithCache(
     allPhotos,
     projectDir,
     distDir,
     siteConfig.images,
+    sourceHashes,
   );
 
   // -- 11. Attach image variants back to photos --
@@ -194,6 +197,7 @@ export async function build(
     galleriesWithImages.flatMap((gallery) => gallery.photos),
     distDir,
     siteConfig.images.publish_originals,
+    sourceHashes,
   );
   const galleriesWithOriginals: Gallery[] = galleriesWithImages.map(
     (gallery) => ({

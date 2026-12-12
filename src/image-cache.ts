@@ -52,7 +52,7 @@ async function saveCacheManifest(
   await writeFile(cachePath, JSON.stringify(manifest, null, 2), 'utf-8');
 }
 
-async function computeFileHash(filePath: string): Promise<string> {
+export async function computeFileHash(filePath: string): Promise<string> {
   const content = await readFile(filePath);
   return createHash('sha256').update(content).digest('hex');
 }
@@ -95,6 +95,7 @@ async function outputFilesExist(
 
 export interface CachedProcessResult {
   readonly result: ProcessPhotoResult;
+  readonly fileHash: string;
   readonly fromCache: boolean;
 }
 
@@ -123,13 +124,14 @@ export async function processPhotoWithCache(
         thumbnailPath: cached.thumbnailPath,
         lightbox: cached.lightbox,
       },
+      fileHash,
       fromCache: true,
     };
   }
 
   const result = await processPhoto(sourcePath, gallerySlug, distDir, config);
 
-  return { result, fromCache: false };
+  return { result, fileHash, fromCache: false };
 }
 
 /** Keep only the generated WebPs referenced by the current build. */
@@ -165,6 +167,7 @@ export async function processAllPhotosWithCache(
   projectDir: string,
   distDir: string,
   config: ImageConfig,
+  sourceHashes?: Map<string, string>,
 ): Promise<Map<string, ProcessPhotoResult>> {
   const manifest = await loadCacheManifest(projectDir);
   const results = new Map<string, ProcessPhotoResult>();
@@ -172,7 +175,7 @@ export async function processAllPhotosWithCache(
   let cacheHits = 0;
 
   for (const photo of photos) {
-    const { result, fromCache } = await processPhotoWithCache(
+    const { result, fileHash, fromCache } = await processPhotoWithCache(
       photo.sourcePath,
       photo.slug,
       photo.gallerySlug,
@@ -181,12 +184,12 @@ export async function processAllPhotosWithCache(
       manifest,
     );
 
+    sourceHashes?.set(photo.sourcePath, fileHash);
     results.set(photo.slug, result);
 
     if (fromCache) {
       cacheHits++;
     } else {
-      const fileHash = await computeFileHash(photo.sourcePath);
       const paramsHash = computeParamsHash(config);
       newEntries[photo.slug] = {
         hash: computeCacheKey(fileHash, paramsHash),

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resolve } from 'node:path';
-import { cp, mkdir, rm, access, readFile, symlink } from 'node:fs/promises';
+import { cp, mkdir, rm, access, readFile, symlink, stat, utimes, writeFile } from 'node:fs/promises';
 import { build } from '../src/build.js';
 import sharp from 'sharp';
 
@@ -252,5 +252,31 @@ describe('full build pipeline', () => {
     expect(html).toContain('class="nav-toggle"');
     expect(html).toContain('aria-controls="site-nav"');
     expect(html).toContain('id="site-nav"');
+  });
+
+  it('preserves downloads across rebuilds and metadata changes, resets on clean and removes on disable', async () => {
+    const config = resolve(WORK_DIR, 'site/config/site.yaml');
+    const yaml = await readFile(config, 'utf8');
+    const sidecar = resolve(WORK_DIR, 'site/content/photos/test-gallery/test-photo.yaml');
+    const description = await readFile(sidecar, 'utf8');
+    const dest = resolve(WORK_DIR, 'dist/assets/originals/test-gallery/test-photo.jpg');
+    const homepage = () => readFile(resolve(WORK_DIR, 'dist/index.html'), 'utf8');
+    await build(WORK_DIR);
+    const first = await stat(dest);
+    await build(WORK_DIR);
+    expect(await stat(dest)).toMatchObject({ ino: first.ino, mtimeMs: first.mtimeMs });
+    await writeFile(config, yaml.replace('webp_quality: 80', 'webp_quality: 73'));
+    await writeFile(sidecar, description.replace('A photo for testing', 'New caption'));
+    await build(WORK_DIR);
+    expect(await stat(dest)).toMatchObject({ ino: first.ino, mtimeMs: first.mtimeMs });
+    expect(await homepage()).toContain('data-pswp-original-url="/assets/originals/test-gallery/test-photo.jpg"');
+    await utimes(dest, 1, 1);
+    await build(WORK_DIR, { clean: true });
+    expect((await stat(dest)).mtimeMs).toBeGreaterThan(1000);
+    await writeFile(config, yaml.replace('publish_originals: true', 'publish_originals: false'));
+    await build(WORK_DIR);
+    await expect(stat(resolve(WORK_DIR, 'dist/assets/originals'))).rejects.toMatchObject({code: 'ENOENT'});
+    await expect(stat(resolve(WORK_DIR, '.cache/originals.json'))).rejects.toMatchObject({code: 'ENOENT'});
+    expect(await homepage()).not.toContain('data-pswp-original-url=');
   });
 });
