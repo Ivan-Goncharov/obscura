@@ -569,6 +569,8 @@ export async function renderAll(
   const navItems: readonly ResolvedNavItem[] = resolveNavigation(
     siteConfig,
     pages,
+    posts.length > 0,
+    tagPages.length > 0,
   );
   engine.env.addGlobal('nav_items', navItems);
 

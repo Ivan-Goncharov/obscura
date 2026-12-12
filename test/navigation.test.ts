@@ -37,7 +37,7 @@ describe('resolveNavigation', () => {
   describe('default navigation (no config)', () => {
     it('returns 6 items matching the original hardcoded menu', () => {
       const config = makeConfig();
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav).toHaveLength(6);
       expect(nav.map((n) => n.label)).toEqual([
         'Photography',
@@ -50,7 +50,7 @@ describe('resolveNavigation', () => {
     });
 
     it('resolves built-in routes to correct paths', () => {
-      const nav = resolveNavigation(makeConfig(), pages);
+      const nav = resolveNavigation(makeConfig(), pages, true, true);
       expect(nav[0]).toEqual({
         label: 'Photography',
         href: '/photography/',
@@ -66,7 +66,7 @@ describe('resolveNavigation', () => {
     });
 
     it('resolves default About/Contact as literal paths with navKey', () => {
-      const nav = resolveNavigation(makeConfig(), pages);
+      const nav = resolveNavigation(makeConfig(), pages, true, true);
       expect(nav[4]).toEqual({
         label: 'About',
         href: '/about/',
@@ -82,6 +82,31 @@ describe('resolveNavigation', () => {
     });
   });
 
+  describe('default navigation availability', () => {
+    it.each([
+      [false, false, ['Photography', 'Locations', 'About', 'Contact']],
+      [false, true, ['Photography', 'Tags', 'Locations', 'About', 'Contact']],
+      [true, false, ['Photography', 'Locations', 'Blog', 'About', 'Contact']],
+      [true, true, ['Photography', 'Tags', 'Locations', 'Blog', 'About', 'Contact']],
+    ])('shows Blog=%s and Tags=%s independently', (hasPosts, hasTags, expected) => {
+      const nav = resolveNavigation(makeConfig(), pages, hasPosts, hasTags);
+      expect(nav.map((item) => item.label)).toEqual(expected);
+    });
+
+    it('keeps manually configured Blog and Tags regardless of content', () => {
+      const config = makeConfig({
+        navigation: [
+          { label: 'My Blog', url: 'blog' },
+          { label: 'My Tags', url: 'tags' },
+        ],
+      });
+      expect(resolveNavigation(config, pages, false, false).map((item) => item.label)).toEqual([
+        'My Blog',
+        'My Tags',
+      ]);
+    });
+  });
+
   describe('custom navigation', () => {
     it('uses configured items instead of defaults', () => {
       const config = makeConfig({
@@ -90,7 +115,7 @@ describe('resolveNavigation', () => {
           { label: 'About Me', url: 'page:about' },
         ],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav).toHaveLength(2);
       expect(nav[0]!.label).toBe('Portfolio');
       expect(nav[1]!.label).toBe('About Me');
@@ -98,7 +123,7 @@ describe('resolveNavigation', () => {
 
     it('allows empty navigation array', () => {
       const config = makeConfig({ navigation: [] });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav).toHaveLength(0);
     });
   });
@@ -113,7 +138,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'Test', url: keyword }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe(expected);
       expect(nav[0]!.navKey).toBe(keyword);
       expect(nav[0]!.external).toBe(false);
@@ -125,7 +150,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'About', url: 'page:about' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('/about/');
       expect(nav[0]!.navKey).toBe('about');
     });
@@ -134,7 +159,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'FAQ', url: 'page:faq' }],
       });
-      expect(() => resolveNavigation(config, pages)).toThrow(
+      expect(() => resolveNavigation(config, pages, true, true)).toThrow(
         /page "faq" not found/,
       );
     });
@@ -147,7 +172,7 @@ describe('resolveNavigation', () => {
           { label: 'Prints', url: 'https://prints.example.com' },
         ],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]).toEqual({
         label: 'Prints',
         href: 'https://prints.example.com',
@@ -160,7 +185,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'Old Site', url: 'http://old.example.com' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.external).toBe(true);
     });
   });
@@ -170,7 +195,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'Custom', url: '/custom/page/' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('/custom/page/');
       expect(nav[0]!.navKey).toBeNull();
       expect(nav[0]!.external).toBe(false);
@@ -180,7 +205,7 @@ describe('resolveNavigation', () => {
       const config = makeConfig({
         navigation: [{ label: 'About', url: '/about/' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.navKey).toBe('about');
     });
   });
@@ -191,7 +216,7 @@ describe('resolveNavigation', () => {
         base_path: '/portfolio',
         navigation: [{ label: 'Photos', url: 'photography' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('/portfolio/photography/');
     });
 
@@ -200,7 +225,7 @@ describe('resolveNavigation', () => {
         base_path: '/portfolio',
         navigation: [{ label: 'About', url: 'page:about' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('/portfolio/about/');
     });
 
@@ -209,7 +234,7 @@ describe('resolveNavigation', () => {
         base_path: '/portfolio',
         navigation: [{ label: 'Custom', url: '/custom/nested/' }],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('/portfolio/custom/nested/');
     });
 
@@ -220,7 +245,7 @@ describe('resolveNavigation', () => {
           { label: 'Prints', url: 'https://prints.example.com' },
         ],
       });
-      const nav = resolveNavigation(config, pages);
+      const nav = resolveNavigation(config, pages, true, true);
       expect(nav[0]!.href).toBe('https://prints.example.com');
     });
   });

@@ -26,14 +26,21 @@ const DEFAULT_NAV: readonly { readonly label: string; readonly url: string }[] =
 
 /**
  * Resolve navigation items from config into fully-resolved nav entries.
- * When `config.navigation` is omitted, uses the default 6-item menu.
+ * When `config.navigation` is omitted, uses the built-in menu and includes
+ * Blog and Tags only when their corresponding content exists.
  * Throws on `page:<slug>` references that don't match any loaded page.
  */
 export function resolveNavigation(
   config: SiteConfig,
   pages: readonly Page[],
+  hasPosts: boolean,
+  hasTagPages: boolean,
 ): readonly ResolvedNavItem[] {
-  const items = config.navigation ?? DEFAULT_NAV;
+  const items = config.navigation ?? DEFAULT_NAV.filter((item) => {
+    if (item.url === 'blog') return hasPosts;
+    if (item.url === 'tags') return hasTagPages;
+    return true;
+  });
   const pageSlugs = new Set(pages.map((p) => p.slug));
 
   return items.map((item) => resolveNavItem(item, config.base_path, pageSlugs));
